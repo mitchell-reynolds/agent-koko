@@ -1,0 +1,567 @@
+---
+description: Monorepo folder structure and workspace patterns for physicianx-mono
+---
+
+# PhysicianX Mono - Folder Structure
+
+## Overview
+
+```
+physicianx-mono/
+├── apps/              # Next.js frontend applications
+├── subgraphs/         # Apollo GraphQL subgraphs
+├── http-servers/      # Cloud Run HTTP servers (gateways, APIs, webhooks)
+├── packages/          # Shared packages (backend-common, ui, types)
+├── functions/         # Cloud Run Pub/Sub background functions
+├── migrations/        # Database migrations
+└── scripts/           # Build and utility scripts
+```
+
+## Workspace Naming
+
+All packages use `@physicianx/<type>-<name>` pattern:
+
+```
+@physicianx/xavier           # apps/xavier
+@physicianx/subgraph-stories # subgraphs/stories
+@physicianx/gateway          # http-servers/gateway
+@physicianx/backend-common   # packages/backend-common
+@physicianx/flows-background # functions/flows-background
+```
+
+---
+
+## Required: REFERENCE.md in Every Workspace
+
+**Every folder in apps/, subgraphs/, http-servers/, packages/, and functions/ MUST have a REFERENCE.md file.**
+
+This file helps AI agents and humans understand the folder's purpose, structure, and dependencies.
+
+### REFERENCE.md Structure
+
+```markdown
+# [Package Name]
+
+Brief description of what this package does.
+
+## Purpose
+
+- Primary responsibility
+- What problems it solves
+- Who/what uses it
+
+## Dependencies
+
+### Upstream (this package depends on)
+- `@physicianx/backend-common` - Database access, auth utilities
+- External: `@apollo/server`, `express`
+
+### Downstream (depends on this package)
+- `apps/xavier` - Uses this for X
+- `http-servers/gateway` - Composes this subgraph
+
+## Folder Structure
+
+```
+<folder>/
+├── src/
+│   ├── index.ts       # Description
+│   └── ...
+```
+
+## Key Patterns
+
+- Pattern 1: How X is done here
+- Pattern 2: How Y is handled
+
+## Environment Variables
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `VAR_NAME` | What it does | Yes/No |
+
+## Common Tasks
+
+### Adding a new X
+1. Step 1
+2. Step 2
+
+### Modifying Y
+1. Step 1
+2. Step 2
+```
+
+### When to Update REFERENCE.md
+
+- When creating a new workspace folder
+- During `/compound` if patterns changed
+- When adding new dependencies
+- When folder structure changes significantly
+
+---
+
+## 1. apps/ — Next.js Frontend Applications
+
+### When to use
+
+- User-facing web applications
+- Always Next.js with App Router
+
+### Structure
+
+```
+apps/<name>/
+├── REFERENCE.md                     # Required: Package documentation
+├── package.json
+├── tsconfig.json
+├── next.config.ts
+├── tailwind.config.ts
+├── codegen.ts                    # GraphQL type generation
+├── src/
+│   ├── app/                      # Next.js App Router
+│   │   ├── page.tsx              # Root page
+│   │   ├── layout.tsx            # Root layout
+│   │   ├── globals.css
+│   │   └── <route>/              # Route folders
+│   │       ├── page.tsx
+│   │       └── layout.tsx
+│   └── modules/                  # Feature modules
+│       ├── base/                 # Core providers, types
+│       │   ├── ApolloProvider.react.tsx
+│       │   ├── ClientProviders.react.tsx
+│       │   └── types.graphql.ts  # Generated from gateway
+│       └── <feature>/            # Feature folder
+│           ├── <Component>.react.tsx
+│           ├── queries/          # GraphQL queries
+│           │   └── <query>.ts
+│           ├── helpers.ts
+│           └── index.ts
+└── public/                       # Static assets
+```
+
+### Key Patterns
+
+```typescript
+// Component naming: PascalCase.react.tsx
+ChatBody.react.tsx;
+PositionCard.react.tsx;
+
+// NO .js extensions in imports
+import { ChatBody } from "@modules/chat/ChatBody.react";
+
+// Use path aliases
+import { useAuth0 } from "@auth0/auth0-react";
+import type { Position } from "@modules/base/types.graphql";
+```
+
+### package.json
+
+```json
+{
+    "name": "@physicianx/<name>",
+    "scripts": {
+        "dev": "next dev",
+        "build": "next build",
+        "start": "next start",
+        "codegen": "graphql-codegen --config codegen.ts"
+    }
+}
+```
+
+---
+
+## 2. subgraphs/ — Apollo GraphQL Subgraphs
+
+### When to use
+
+- Domain-specific GraphQL APIs
+- Part of the federated graph
+
+### Structure
+
+```
+subgraphs/<name>/
+├── REFERENCE.md                     # Required: Package documentation
+├── package.json
+├── tsconfig.json
+├── codegen.ts
+└── src/
+    ├── index.ts                  # Exports buildServer()
+    ├── server.ts                 # Standalone server entry
+    ├── schema.graphql            # GraphQL schema
+    ├── resolvers.ts              # GraphQL resolvers
+    ├── models/                   # Data access layer
+    │   └── <entity>.ts           # Entity-specific model
+    └── __generated__/
+        └── resolvers-types.ts    # Generated types
+```
+
+### Entry Points
+
+**index.ts** — Exports the buildServer function:
+
+```typescript
+import { subgraph } from "@physicianx/backend-common";
+
+const { createExpressSubgraphServer } = subgraph;
+
+export const buildServer = async () => {
+    return createExpressSubgraphServer({
+        subgraph: "<name>",
+        subgraphDir: import.meta.url,
+    });
+};
+
+export default buildServer;
+```
+
+**server.ts** — Standalone server (for local dev):
+
+```typescript
+import buildServer from "./index.js";
+
+const port = Number(process.env.PORT ?? 4100);
+
+buildServer()
+    .then((app) =>
+        app.listen(port, "0.0.0.0", () => {
+            console.log(`<Name> subgraph ready on http://localhost:${port}/graphql`);
+        })
+    )
+    .catch((err) => {
+        console.error("Failed to start <name> subgraph", err);
+        process.exit(1);
+    });
+```
+
+### Model Pattern
+
+```typescript
+// models/<entity>.ts
+import DataLoader from "dataloader";
+import type { MakeModelProps } from "@physicianx/backend-common";
+
+export const makeModel = ({ user, db, isGetMe }: MakeModelProps) => ({
+    getIds: new DataLoader(async (ids: readonly string[]) => {
+        const results = await db.query("SELECT * FROM entity WHERE entityId IN (?)", [ids]);
+        return ids.map((id) => results.find((r: any) => r.entityId === id) || null);
+    }),
+
+    upsert: async (data: any) => {
+        return await db.upsert({
+            data,
+            table: "physicianx.entity",
+            idField: "entityId",
+        });
+    },
+});
+```
+
+### package.json
+
+```json
+{
+    "name": "@physicianx/subgraph-<name>",
+    "type": "module",
+    "scripts": {
+        "dev": "tsx watch src/server.ts",
+        "build": "rm -rf dist && tsc -p tsconfig.json && cp src/schema.graphql dist/schema.graphql",
+        "start": "node dist/server.js",
+        "codegen": "graphql-codegen"
+    },
+    "dependencies": {
+        "@apollo/server": "^4.11.0",
+        "@apollo/subgraph": "^2.8.0",
+        "@physicianx/backend-common": "file:../../packages/backend-common"
+    }
+}
+```
+
+---
+
+## 3. http-servers/ — Cloud Run HTTP Servers
+
+### When to use
+
+- API gateways (Apollo Gateway)
+- MCP servers
+- Webhook handlers
+- Any HTTP service that isn't a subgraph
+
+### Structure
+
+```
+http-servers/<name>/
+├── REFERENCE.md                     # Required: Package documentation
+├── package.json
+├── tsconfig.json
+├── Dockerfile                    # Required for Cloud Run
+├── codegen.ts                    # If uses GraphQL client
+└── src/
+    ├── index.ts                  # Exports buildServer()
+    ├── server.ts                 # Standalone entry with graceful shutdown
+    ├── __generated__/            # Generated GraphQL types (if applicable)
+    │   └── graphql.ts
+    ├── handlers/                 # Route handlers (for webhooks)
+    │   └── <handler>.ts
+    ├── queries/                  # GraphQL queries (if applicable)
+    │   └── <query>.ts
+    └── utils/
+        └── <utility>.ts
+```
+
+### Entry Points
+
+**index.ts** — Exports the buildServer function:
+
+```typescript
+import express from "express";
+import cors from "cors";
+import bodyParser from "body-parser";
+import { auth0, secretsManager } from "@physicianx/backend-common";
+
+export const buildServer = async () => {
+    const app = express();
+
+    app.use(bodyParser.json());
+    app.use(cors({ origin: true }));
+
+    // Auth setup...
+    // Routes...
+
+    return app;
+};
+```
+
+**server.ts** — Entry point with graceful shutdown:
+
+```typescript
+import { buildServer } from "./index.js";
+
+const PORT = Number(process.env.PORT) || 8080;
+
+const server = await buildServer();
+
+server.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
+
+// Graceful shutdown
+const gracefulShutdown = async (signal: string) => {
+    console.log(`${signal} received. Shutting down...`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10000);
+};
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+```
+
+### Dockerfile Pattern
+
+```dockerfile
+# 1) Pruner - create minimal subset
+FROM node:22-slim AS pruner
+WORKDIR /repo
+COPY . .
+RUN npx turbo prune @physicianx/<name> --docker --out-dir ./.out
+
+# 2) Dependencies - install from pruned manifests
+FROM node:22-slim AS deps
+WORKDIR /app
+COPY --from=pruner /repo/.out/json/ ./
+COPY --from=pruner /repo/.out/package-lock.json ./
+COPY --from=pruner /repo/.out/full/ /app/full/
+RUN npm ci --omit=dev
+
+# 3) Build - compile TypeScript
+FROM node:22-slim AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=pruner /repo/.out/full/ ./
+COPY --from=pruner /repo/tsconfig.base.json ./
+RUN npm run build --workspace=@physicianx/backend-common
+RUN npm run build --workspace=@physicianx/<name>
+
+# 4) Runner - serve compiled app
+FROM node:22-slim AS runner
+WORKDIR /usr/app
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=builder /app/packages/backend-common/dist ./packages/backend-common/dist
+COPY --from=builder /app/http-servers/<name>/dist ./http-servers/<name>/dist
+
+EXPOSE 8080
+CMD ["node", "http-servers/<name>/dist/server.js"]
+```
+
+---
+
+## 4. packages/ — Shared Packages
+
+### When to use
+
+- Reusable utilities across the monorepo
+- Shared React components (`packages/ui`)
+- Shared TypeScript types (`packages/types`)
+- Backend utilities (`packages/backend-common`)
+
+### Structure
+
+```
+packages/<name>/
+├── REFERENCE.md                     # Required: Package documentation
+├── package.json
+├── tsconfig.json
+└── src/
+    ├── index.ts                  # Re-exports all public APIs
+    ├── <module>.ts               # Individual modules
+    └── <feature>/                # Feature folders (optional)
+        └── index.ts
+```
+
+### Export Pattern
+
+```typescript
+// src/index.ts
+export * as auth from "./auth.js";
+export * as db from "./db.js";
+export * as secretsManager from "./secrets_manager.js";
+export type { ApolloContext, MakeModelProps, Auth0User } from "./types.js";
+```
+
+### Reference in other packages
+
+```json
+{
+    "dependencies": {
+        "@physicianx/backend-common": "file:../../packages/backend-common"
+    }
+}
+```
+
+---
+
+## 5. functions/ — Cloud Run Pub/Sub Functions
+
+### When to use
+
+- Background processing (not HTTP)
+- Pub/Sub triggered tasks
+- Scheduled jobs
+- Long-running operations
+
+### Structure
+
+```
+functions/<name>-background/
+├── REFERENCE.md                     # Required: Package documentation
+├── package.json
+├── tsconfig.json
+├── Dockerfile                    # If needs special runtime (puppeteer, etc.)
+├── codegen.ts                    # If uses GraphQL client
+└── src/
+    ├── index.ts                  # CloudEvent handler with task routing
+    └── tasks/                    # Individual task handlers
+        ├── <task_1>.ts
+        ├── <task_2>.ts
+        └── <task_3>.ts
+```
+
+### Entry Point Pattern
+
+**index.ts** — CloudEvent handler with task routing:
+
+```typescript
+import functions from "@google-cloud/functions-framework";
+import { helpers } from "@physicianx/backend-common";
+import { taskOne } from "./tasks/task_one.js";
+import { taskTwo } from "./tasks/task_two.js";
+import { taskThree } from "./tasks/task_three.js";
+
+// Register CloudEvent handler
+functions.cloudEvent("<name>-background", async (cloudEvent: any) => {
+    const data = helpers.extractBody(cloudEvent);
+    const { task, ...rest } = data;
+
+    if (task === "TASK_ONE") {
+        await taskOne(rest);
+    } else if (task === "TASK_TWO") {
+        await taskTwo(rest);
+    } else if (task === "TASK_THREE") {
+        await taskThree(rest);
+    }
+
+    console.log("Function complete!", task);
+});
+```
+
+### Task Pattern
+
+```typescript
+// tasks/task_one.ts
+import { db } from "@physicianx/backend-common";
+
+type TaskOneProps = {
+    entityId: string;
+    action: string;
+};
+
+export const taskOne = async ({ entityId, action }: TaskOneProps) => {
+    await db.connect();
+
+    // Task logic...
+
+    console.log("Task one completed", { entityId, action });
+};
+```
+
+### package.json
+
+```json
+{
+    "name": "@physicianx/<name>-background",
+    "type": "module",
+    "main": "dist/index.js",
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "build": "rm -rf dist && tsc -p tsconfig.json",
+        "start": "functions-framework --target=<name>-background"
+    },
+    "dependencies": {
+        "@google-cloud/functions-framework": "^3.2.0",
+        "@physicianx/backend-common": "file:../../packages/backend-common"
+    }
+}
+```
+
+---
+
+## Quick Reference
+
+| Folder          | Entry Export       | Standalone  | Dockerfile   | Use Case        |
+| --------------- | ------------------ | ----------- | ------------ | --------------- |
+| `apps/`         | N/A (Next.js)      | `next dev`  | Optional     | Frontend        |
+| `subgraphs/`    | `buildServer()`    | `server.ts` | Buildpack    | GraphQL API     |
+| `http-servers/` | `buildServer()`    | `server.ts` | **Required** | HTTP services   |
+| `packages/`     | `src/index.ts`     | N/A         | N/A          | Shared code     |
+| `functions/`    | CloudEvent handler | N/A         | Optional     | Background jobs |
+
+## Creating a New Workspace
+
+1. Create folder in correct location
+2. Add `REFERENCE.md` documenting the package (REQUIRED - see template above)
+3. Add `package.json` with `@physicianx/<type>-<name>` naming
+4. Add `tsconfig.json` extending `../../tsconfig.base.json`
+5. Add required files per folder type above
+6. Run `npm install` from repo root to link workspace
+
+### REFERENCE.md Checklist for New Packages
+
+- [ ] Package name and brief description
+- [ ] Purpose section (what problems it solves)
+- [ ] Upstream dependencies (what this package uses)
+- [ ] Downstream dependencies (what uses this package)
+- [ ] Folder structure documentation
+- [ ] Key patterns specific to this package
+- [ ] Environment variables (if any)
+- [ ] Common tasks section

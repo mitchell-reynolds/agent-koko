@@ -1,0 +1,407 @@
+---
+description: Core coding standards and invariants for physicianx-mono
+---
+
+# PhysicianX Mono - Core Coding Standards
+
+## Naming Conventions
+
+### Variables & Functions: `camelCase`
+
+```typescript
+const userId = "123";
+const isActive = true;
+const handleSubmit = async () => { ... };
+```
+
+**Use `const` instead of `var`:**
+
+```typescript
+// ✅ Correct
+const query = "SELECT * FROM users";
+const alreadyExists = await checkExists();
+
+// ❌ Wrong
+var query = "SELECT * FROM users";
+var alreadyExists = await checkExists();
+```
+
+### Types & Components: `PascalCase`
+
+```typescript
+type UserSettings = { ... };
+type ApolloContext = { ... };
+export const PositionCard = () => { ... };
+```
+
+### Constants: `UPPER_CASE`
+
+```typescript
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_RETRIES = 3;
+```
+
+### Database/GraphQL IDs: `<entity>Id`
+
+```typescript
+userId visitorId storyId orgId positionId // not: user_id, userID
+```
+
+---
+
+## Type Definitions
+
+### Use `type`, not `interface`
+
+```typescript
+// ✅ Correct
+type UserProps = {
+    userId: string;
+    name: string;
+};
+
+// ❌ Wrong
+interface UserProps {
+    userId: string;
+    name: string;
+}
+```
+
+### Exception: Extending Express types
+
+```typescript
+// ✅ OK - extending requires interface
+export interface RequestWithUser extends Request {
+    auth?: JwtPayload;
+    user?: Auth0User;
+}
+```
+
+### Inline types for simple props
+
+```typescript
+// ✅ For component props
+const Card = ({ title, onClick }: { title: string; onClick: () => void }) => { ... };
+
+// ✅ For complex/reused types, extract
+type CardProps = { title: string; description: string; onClick: () => void };
+const Card = ({ title, description, onClick }: CardProps) => { ... };
+```
+
+---
+
+## Functions
+
+### Always use arrow functions
+
+```typescript
+// ✅ Correct
+export const buildServer = async () => { ... };
+export const makeModel = ({ user, db }: MakeModelProps) => ({ ... });
+const handleClick = () => { ... };
+
+// ❌ Wrong
+export async function buildServer() { ... }
+function handleClick() { ... }
+```
+
+### Single argument rule: NEVER use multiple arguments
+
+Functions with 2+ parameters MUST use a single object argument with destructuring.
+
+```typescript
+// ✅ Correct - single object argument with destructuring
+export const verifyCredentials = async ({ email, password }: { email: string; password: string }): Promise<boolean> => { ... };
+export const createUser = async ({ name, email, orgId }: CreateUserProps) => { ... };
+export const sendEmail = async ({ to, subject, body }: SendEmailProps) => { ... };
+
+// ✅ Correct - single primitive argument is OK
+export const getUserById = async (userId: string) => { ... };
+export const deleteRecord = async (id: string) => { ... };
+
+// ❌ WRONG - multiple arguments (even just 2)
+export const verifyCredentials = async (email: string, password: string): Promise<boolean> => { ... };
+export const createUser = async (name: string, email: string, orgId: string) => { ... };
+export const sendEmail = async (to: string, subject: string, body: string) => { ... };
+```
+
+**Why:** Object arguments are self-documenting, order-independent, and easier to extend.
+
+### Exception: GraphQL resolvers (follow Apollo convention)
+
+```typescript
+// ✅ OK - Apollo resolver signature
+Query: {
+    story: async (_, { storyId }, { models }) => models.stories.getIds.load(storyId),
+}
+```
+
+---
+
+## Imports
+
+### Backend (subgraphs, http-servers, functions, packages): Use `.js` extensions
+
+```typescript
+// ✅ Correct
+import { auth } from "./auth.js";
+import { Resolvers } from "./__generated__/resolvers-types.js";
+import type { User } from "../types.js";
+
+// ❌ Wrong
+import { auth } from "./auth";
+```
+
+### Frontend (apps/): No `.js` extensions
+
+```typescript
+// ✅ Correct (in apps/xavier/)
+import { ChatBody } from "@modules/chat/ChatBody.react";
+import { useAuth0 } from "@auth0/auth0-react";
+
+// ❌ Wrong
+import { ChatBody } from "@modules/chat/ChatBody.react.js";
+```
+
+### Use `import type` for type-only imports
+
+```typescript
+import type { Request, Response } from "express";
+import type { ApolloContext } from "./types.js";
+```
+
+### Import organization
+
+```typescript
+// 1. External packages
+import express from "express";
+import DataLoader from "dataloader";
+
+// 2. Internal workspace packages
+import { db } from "@physicianx/backend-common";
+
+// 3. Relative imports
+import { resolvers } from "./resolvers.js";
+
+// 4. Type imports (can be grouped with their source)
+import type { Resolvers } from "./__generated__/resolvers-types.js";
+```
+
+---
+
+## Database Access
+
+### Always use DataLoader for batched queries
+
+```typescript
+// ✅ Correct
+getIds: new DataLoader(async (ids) => {
+    const results = await db.query("SELECT * FROM table WHERE id IN (?)", [ids]);
+    return ids.map((id) => results.find((r) => r.id === id) || null);
+});
+
+// ❌ Wrong - N+1
+for (const id of ids) {
+    await db.query("SELECT * FROM table WHERE id = ?", [id]);
+}
+```
+
+### Always use parameterized queries
+
+```typescript
+// ✅ Correct
+await db.query("SELECT * FROM users WHERE email = ?", [email]);
+
+// ❌ Wrong - SQL injection risk
+await db.query(`SELECT * FROM users WHERE email = '${email}'`);
+```
+
+### Use transactions for multi-step operations
+
+Operations that create related records (e.g., permissions + resource, parent + child) must be atomic:
+
+```typescript
+// ✅ Correct - atomic operation
+import { db } from "@physicianx/backend-common";
+const { transaction, escapeField, escapeValue } = db;
+
+await transaction(async (connection) => {
+    await connection.query("INSERT INTO permission ...");
+    await connection.query("INSERT INTO org ...");
+    // Both succeed or both fail
+});
+
+// ❌ Wrong - partial failure risk
+await db.upsert({ data: permissions, table: "permission" });
+await db.upsert({ data: org, table: "org" }); // fails, permissions orphaned
+```
+
+**When to use transactions:**
+- Creating parent-child relationships
+- Multi-step operations that must be atomic
+- Operations where partial failure would cause data inconsistency
+
+### SQL Parameter Ordering
+
+**CRITICAL:** When building SQL queries with multiple clauses, push parameters in the exact order they appear in the SQL string (top to bottom, left to right).
+
+```typescript
+// ✅ Correct - parameters match SQL order
+const query = `
+    SELECT ST_Distance_Sphere(p.coordinates, POINT(?, ?)) AS distance
+    FROM position p
+    LEFT JOIN userPosition up ON p.positionId = up.positionId AND up.userId = ?
+    WHERE p.status = ?
+    AND ST_Distance_Sphere(p.coordinates, POINT(?, ?)) <= ?
+`;
+const params = [
+    // SELECT clause params (first)
+    lng1, lat1,
+    // JOIN params (second)
+    userId,
+    // WHERE params (third)
+    status,
+    lng2, lat2, radius
+];
+
+// ❌ Wrong - parameters out of order
+const params = [
+    userId,  // JOIN param before SELECT params - MISALIGNED!
+    lng1, lat1,
+    status, lng2, lat2, radius
+];
+```
+
+**Pattern:** Build the SQL string first, then push parameters in the exact order they appear (SELECT → JOIN → WHERE → ORDER BY → LIMIT).
+
+---
+
+## Authentication
+
+### Use `authCheck()` for protected operations
+
+```typescript
+import { auth } from "@physicianx/backend-common";
+
+// ✅ Correct
+authCheck({ user, permissions: ["admin", "stories"], level: 2 });
+
+// Levels: 1 = read, 2 = write
+```
+
+---
+
+## Secrets
+
+### Never hardcode - use GCP Secret Manager
+
+```typescript
+// ✅ Correct
+const secret = await secretsManager.fetchSecret({
+    name: `projects/${GCP_SECRETS_ID}/secrets/API_KEY/versions/latest`,
+});
+
+// ❌ Wrong
+const secret = "sk-1234567890";
+```
+
+---
+
+## GraphQL Federation
+
+### Entity types need `@key` directive
+
+```graphql
+type Story @key(fields: "storyId") {
+    storyId: ID!
+    ...
+}
+```
+
+### Implement `__resolveReference` for entities
+
+```typescript
+Story: {
+    __resolveReference: async ({ storyId }, { models }) =>
+        models.stories.getIds.load(storyId),
+}
+```
+
+### Run codegen after schema changes
+
+```bash
+npm run codegen
+```
+
+---
+
+## Error Handling
+
+### Always catch, log with context, throw user-friendly message
+
+```typescript
+try {
+    const result = await db.query(sql, params);
+    return result;
+} catch (error) {
+    console.error("Query failed", { sql, params, error });
+    throw new Error("Failed to fetch data", { cause: error });
+}
+```
+
+---
+
+## React Components (apps/)
+
+### File naming: `ComponentName.react.tsx`
+
+```
+ChatBody.react.tsx
+PositionCard.react.tsx
+```
+
+### Export named components (not default)
+
+```typescript
+// ✅ Correct
+export const PositionCard = ({ position }: { position: Position }) => { ... };
+
+// ❌ Wrong
+export default function PositionCard({ position }) { ... }
+```
+
+---
+
+## Migrations & Refactoring
+
+### ALWAYS scan exhaustively before migrating
+
+When replacing, removing, or migrating any system/library/pattern:
+
+1. **Search with multiple patterns** - Case variations, package names, imports, types
+2. **Document ALL references** - Create a checklist of every file
+3. **Categorize each reference** - Must change / Review needed / Safe to ignore (with reason)
+4. **Verify completion** - Re-run search after migration to confirm zero remaining references
+
+```bash
+# Example: Migrating away from Auth0
+rg -i "auth0" --type ts --type tsx
+rg "@auth0" --type json                    # package.json
+rg "Auth0Provider" --type tsx              # React components
+rg "getAccessTokenSilently" --type ts      # Function calls
+rg "useAuth0" --type tsx                   # Hooks
+rg "AUTH0_" --type ts                      # Environment variables
+```
+
+### Migration checklist
+
+Before marking a migration complete:
+
+- [ ] All imports removed (`import ... from "@auth0/..."`)
+- [ ] All package.json dependencies removed
+- [ ] All environment variables updated
+- [ ] All type references updated
+- [ ] All function/hook calls replaced
+- [ ] All comments referencing old system updated
+- [ ] Documentation updated
+- [ ] Re-search confirms zero remaining references
