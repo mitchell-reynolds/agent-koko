@@ -1,0 +1,15 @@
+{
+  "name": "agent-koko",
+  "description": "Personal agent setup: one plugin with brand, engineering, and writing skills.",
+  "owner": {
+    "name": "mitchell-reynolds",
+    "url": "https://github.com/mitchell-reynolds"
+  },
+  "plugins": [
+    {
+      "name": "koko",
+      "source": "./",
+      "description": "Personal house style for coding agents: brand, engineering, and writing preferences as on-demand skills."
+    }
+  ]
+}
