@@ -33,21 +33,23 @@ A skill is the unit of loading and a reference file is the unit of editing. A ne
 
 ## Use it
 
-Clone the repo somewhere stable, then wire each tool to the clone. `<clone>` below is that path.
+The claude.ai row needs no clone. For tools on a machine, clone the repo somewhere stable and wire each tool to the clone. `<clone>` below is that path.
 
 | Tool | Always-on preferences | Skills |
 | --- | --- | --- |
-| Claude Code on one machine | Add `@<clone>/AGENTS.md` to `~/.claude/CLAUDE.md` | `/plugin marketplace add mitchell-reynolds/agent-koko`, then `/plugin install koko@agent-koko` |
-| Claude Code cloud sessions and Cowork | Paste the Always on list into the preferences box in claude.ai settings | Add this repo as a marketplace at claude.ai/customize/plugins |
+| claude.ai: chat, Cowork, and Claude Code cloud sessions | Paste the Always on list into Instructions, under Settings > Your Claude | Customize > Plugins > Add > Add marketplace, enter `mitchell-reynolds/agent-koko`, then add `koko` |
+| Claude Code on one machine | Add `@<clone>/AGENTS.md` to `~/.claude/CLAUDE.md` | Synced from the row above when the terminal is signed in to the same account. Otherwise `/plugin marketplace add mitchell-reynolds/agent-koko`, then `/plugin install koko@agent-koko` |
 | Antigravity | Add `@[Koko](<clone>/AGENTS.md)` to `~/.gemini/GEMINI.md` | Put `{"entries": [{"path": "<clone>/skills"}]}` in `~/.gemini/config/skills.json` |
 | Codex | Symlink or copy `<clone>/AGENTS.md` to `~/.codex/AGENTS.md` | Symlink each folder under `<clone>/skills/` into `~/.agents/skills/` |
 | Any other tool, or one project | Add a line to its instruction file pointing at `<clone>/AGENTS.md`, or at a single skill | `npx skills add mitchell-reynolds/agent-koko` installs the skills for most agents |
 
-Tested so far: the plugin validates and installs from a local checkout. The rest of the table follows each tool's documentation as of December 2026.
+Tested so far: the plugin validates and installs from a local checkout, and the `.claude/CLAUDE.md` import loads `AGENTS.md` in a cloud session. The rest of the table follows each tool's documentation as of December 2026.
 
 The import syntax differs by tool, which is why `AGENTS.md` contains none. Claude Code inlines `@path`; Antigravity inlines only `@[label](path)` and treats a bare `@file` as a reference.
 
 Inside Claude Code the skills are `/koko:brand`, `/koko:engineering`, and `/koko:writing`. To test local edits before pushing, run `claude --plugin-dir <clone>`.
+
+A plugin added on the claude.ai account is saved to the account, not the machine. It loads in chat, Cowork, and cloud sessions, and in a signed-in terminal as `koko@synced` (Claude Code 2.1.273 or later). If the same plugin is also installed on that machine, the local copy is the one that loads.
 
 A Claude Code plugin can add always-on instructions only through a hook, and this one has none. That is why the first column is wired separately from the second.
 
