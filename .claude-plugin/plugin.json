@@ -1,6 +1,6 @@
 {
   "name": "koko",
-  "description": "Personal house style for coding agents: brand, engineering, and writing preferences as on-demand skills.",
+  "description": "Personal defaults for coding agents, with a writing skill that loads on demand.",
   "author": {
     "name": "mitchell-reynolds",
     "url": "https://github.com/mitchell-reynolds"

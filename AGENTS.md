@@ -76,17 +76,15 @@ Source: https://github.com/mitchell-reynolds/agent-koko
 
 ## Precedence
 
-A project's own instructions and an organization's standards win over this repo where they conflict. Each skill stands alone, so a project can take one and leave the rest: for example, the engineering preferences from here alongside an employer's brand.
+A project's own instructions and an organization's standards win over this repo where they conflict.
 
 ## Map
 
-| When the task is | Skill | Status |
-| --- | --- | --- |
-| Building or restyling anything visual: pages, components, charts, slides | `brand` | placeholder |
-| Designing or structuring software: architecture, system design, stack, quality bar | `engineering` | placeholder |
-| Writing prose a person will read later: docs, READMEs, PR text, longer messages | `writing` | active |
+| When the task is | Skill |
+| --- | --- |
+| Writing prose a person will read later: docs, READMEs, PR text, longer messages | `writing` |
 
-Where the tool has these installed as skills, use them by name; in Claude Code they are `koko:brand`, `koko:engineering`, and `koko:writing`. Otherwise read `skills/<name>/SKILL.md` in the source repo. Load a skill only when the task matches, and skip one marked placeholder, which holds no decisions yet. Each `SKILL.md` is a short router; the detail sits in its `references/` folder and is read on demand.
+Where the tool has it installed as a skill, use it by name; in Claude Code it is `koko:writing`. Otherwise read `skills/writing/SKILL.md` in the source repo. Load a skill only when the task matches. Each `SKILL.md` is a short router; the detail sits in its `references/` folder and is read on demand.
 
 ## Editing this file
 

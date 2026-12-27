@@ -9,15 +9,8 @@ AGENTS.md                    entry point: always-on preferences, precedence, map
 .claude/CLAUDE.md            one line that imports AGENTS.md, for Claude Code sessions that do not read it natively
 .claude-plugin/              manifests that make this repo an installable Claude Code plugin named koko
 skills/
-  brand/                     visual and UX house style (placeholder)
+  writing/                   house voice for longer prose
     SKILL.md                 router: what to read for which need
-    references/              color, typography, layout, ux
-    assets/                  tokens.css and reference.html, the source of truth once filled in
-  engineering/               software design preferences (placeholder)
-    SKILL.md
-    references/              architecture, system-design, stack, quality
-  writing/                   house voice for longer prose (active)
-    SKILL.md
     references/              ai-tells
 ```
 
@@ -47,7 +40,7 @@ Tested so far: the plugin validates and installs from a local checkout, and the 
 
 The import syntax differs by tool, which is why `AGENTS.md` contains none. Claude Code inlines `@path`; Antigravity inlines only `@[label](path)` and treats a bare `@file` as a reference.
 
-Inside Claude Code the skills are `/koko:brand`, `/koko:engineering`, and `/koko:writing`. To test local edits before pushing, run `claude --plugin-dir <clone>`.
+Inside Claude Code the skill is `/koko:writing`. To test local edits before pushing, run `claude --plugin-dir <clone>`.
 
 A plugin added on the claude.ai account is saved to the account, not the machine. It loads in chat, Cowork, and cloud sessions, and in a signed-in terminal as `koko@synced` (Claude Code 2.1.273 or later). If the same plugin is also installed on that machine, the local copy is the one that loads.
 
@@ -59,9 +52,7 @@ A Claude Code plugin can add always-on instructions only through a hook, and thi
 
 - A new topic in an existing domain: add `references/<topic>.md` and one row in that skill's table.
 - A new domain: add `skills/<name>/SKILL.md` with a `name` that matches the folder and a `description` that says when to use it, then add a row to the map in `AGENTS.md`. Do this rarely. Every skill's description costs context in every session, and a handful of broad skills is easier to keep accurate than many narrow ones.
-- Filling in a placeholder: answer the open questions in its reference files, remove `disable-model-invocation` from the frontmatter, and change its status in `AGENTS.md`. That field is a Claude Code extension that keeps an unfinished skill's description out of context. It is outside the Agent Skills spec, and uploading a skill folder straight to claude.ai rejects fields the spec does not define.
 - Other tools' plugin manifests (Codex, Antigravity, Gemini CLI) can be added over the same `skills/` folder later without moving anything.
-- Brand goes in as code first. Fill `assets/tokens.css`, build `assets/reference.html` from it, then write down only what the two cannot show.
 
 ## Keep it current
 
